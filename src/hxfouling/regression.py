@@ -79,6 +79,9 @@ def compare_frames(
         only_in_port=sorted(set(map(str, port.columns)) - set(map(str, reference.columns))),
         only_in_ref=sorted(set(map(str, reference.columns)) - set(map(str, port.columns))),
     )
+    # The port holds a DatetimeIndex while a reference read from CSV has a string index
+    # (as in the research code); compare both on the same, parsed representation.
+    port, reference = _same_index_type(port, reference)
     if cmp.rows_port != cmp.rows_ref:
         # compare the overlap (reference rows whose index the port also produced)
         if isinstance(reference.index, pd.Index) and isinstance(port.index, pd.Index):
@@ -104,6 +107,19 @@ def compare_frames(
     _measure(cmp)
     cmp.status = _classify(cmp)
     return cmp
+
+
+def _same_index_type(a: DataFrame, b: DataFrame) -> tuple[DataFrame, DataFrame]:
+    """Re-index both frames on one representation when either index is a DatetimeIndex."""
+    if a.index.dtype.kind != "M" and b.index.dtype.kind != "M":
+        return a, b
+    ia = pd.DatetimeIndex(pd.to_datetime(a.index)).as_unit("ns")
+    ib = pd.DatetimeIndex(pd.to_datetime(b.index)).as_unit("ns")
+    if ia.name is None:
+        ia.name = a.index.name
+    if ib.name is None:
+        ib.name = b.index.name
+    return a.set_axis(ia, axis=0), b.set_axis(ib, axis=0)
 
 
 def _per_column(a: DataFrame, b: DataFrame) -> DataFrame:

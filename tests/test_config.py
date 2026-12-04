@@ -110,6 +110,27 @@ def test_compare_frames_column_differences_are_listed() -> None:
     assert cmp.status == STATUS_OK  # the shared column is identical
 
 
+def test_compare_frames_aligns_a_datetime_index_with_a_string_index() -> None:
+    # the port holds a DatetimeIndex; a reference read from CSV has string timestamps
+    stamps = pd.date_range("2019-01-01", periods=6, freq="10min")
+    port = pd.DataFrame({"v": np.arange(6.0)}, index=pd.DatetimeIndex(stamps, name="TS"))
+    reference = port.copy()
+    reference.index = pd.Index([str(s) for s in stamps], name="TS")
+    cmp = compare_frames(port, reference, "same rows")
+    assert cmp.index_equal_overlap and cmp.status == STATUS_OK
+    shorter = reference.iloc[3:]
+    cmp = compare_frames(port.iloc[:4], shorter, "disjoint halves")
+    assert (
+        cmp.rows_overlap == 1 and cmp.prefix_of_reference is False
+    )  # only the 4th stamp is shared
+    cmp = compare_frames(port.iloc[:4], reference, "prefix")
+    assert (
+        cmp.rows_overlap == 4
+        and cmp.prefix_of_reference is True
+        and cmp.overlap_status == STATUS_OK
+    )
+
+
 def test_frame_to_markdown_and_max_abs() -> None:
     df = pd.DataFrame({"s": ["a", "b"], "f": [1.0, np.nan], "n": [3, 4]})
     text = frame_to_markdown(df)
