@@ -1,0 +1,30 @@
+# HX-B configuration. Paths are resolved against the current working directory.
+hx: B
+
+raw_path: data/raw/Dataset2_HX-B_Coimbra.csv
+
+# Original derived artefacts (golden regression targets).
+artefacts:
+  clean: data/raw/Dataset2_HX-B_Coimbra_clean.csv
+  clean_resample: data/raw/Dataset2_HX-B_Coimbra_clean_resample.csv
+  features: data/raw/Dataset2_HX-B_features.csv
+
+# Optional: outputs of the ORIGINAL code re-run on the shipped raw file (second target).
+reference_rerun:
+  dir: reports/baseline_rerun
+
+outputs:
+  dir: reports/hx_b
+
+split:
+  test_frac: 0.3
+  seed: 42
+
+model:
+  name: pls
+  n_jobs: 1
+
+forecast:
+  horizon: 5
+  mc_runs: 1000
+  confidence: 95.0

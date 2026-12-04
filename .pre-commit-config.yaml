@@ -1,0 +1,43 @@
+# See https://pre-commit.com for more information
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=512]
+        # The dependency lock file is a mandatory tracked text artefact (~0.6 MB for the
+        # scientific + jupyter dev stack); the 512 KB budget still applies to everything else.
+        exclude: ^uv\.lock$
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.9.2
+    hooks:
+      - id: nbstripout
+
+  - repo: local
+    hooks:
+      - id: guard-data-types
+        name: forbid proprietary data types outside data/synthetic/
+        entry: python tools/pre_commit_guards.py types
+        language: system
+        pass_filenames: true
+        files: '.*'
+      - id: guard-confidential-string
+        name: forbid confidential marker strings
+        entry: python tools/pre_commit_guards.py strings
+        language: system
+        pass_filenames: true
+        files: '.*'
