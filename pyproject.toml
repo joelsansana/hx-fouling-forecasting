@@ -1,0 +1,103 @@
+[project]
+name = "hxfouling"
+version = "0.1.0"
+description = "Heat-exchanger fouling (mean pressure drop per batch) forecasting for a two-train batch plant: data-driven models, Monte-Carlo cones and a mechanistic dP core"
+readme = "README.md"
+authors = [{ name = "Joel Sansana" }]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.1",
+    "pandas>=2.2",
+    "scipy>=1.14",
+    "scikit-learn>=1.6",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "pyyaml>=6.0",
+    "typer>=0.15",
+    "pydantic>=2.9",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+
+[project.scripts]
+hxfouling = "hxfouling.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/joelsansana/hx-fouling-forecasting"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "pandas-stubs>=2.2",
+    "types-PyYAML>=6.0",
+    "pytest>=8.3",
+    "pytest-cov>=6",
+    "pre-commit>=4",
+    "nbstripout>=0.8",
+    "jupyter>=1.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.7,<0.13.0"]
+build-backend = "uv_build"
+
+# --------------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "PIE", "RET", "RUF"]
+ignore = [
+    "E501", # line length is enforced by the formatter
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["hxfouling"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# --------------------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/hxfouling"]
+warn_unreachable = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "scipy.*", "matplotlib.*", "seaborn.*", "sklearn"]
+ignore_missing_imports = true
+
+# --------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=hxfouling --cov-report=term-missing --cov-fail-under=80 -q"
+filterwarnings = [
+    "error::FutureWarning",
+    "error::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["src/hxfouling"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

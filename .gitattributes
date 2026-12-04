@@ -1,0 +1,20 @@
+# Normalise line endings: text in, LF out; keep binaries intact.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.parquet binary
+*.sav binary
+*.jmp binary
+# Synthetic CSV artefacts are small and line-oriented; force LF for reproducible diffs.
+data/synthetic/*.csv text eol=lf
+# Lock file and config must never be mangled.
+uv.lock text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+# Shell scripts and Makefiles need LF.
+*.sh text eol=lf
+Makefile text eol=lf
