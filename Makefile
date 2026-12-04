@@ -25,8 +25,10 @@ test-fast: ## pytest without coverage
 pre-commit: ## run every pre-commit hook on all files
 	uv run pre-commit run --all-files
 
-guard-ids: ## no real product / campaign ids in tracked text (XO grep); confidential-string guard lives in pre-commit
-	@! git grep -nE '\b(12|37|40|42|43|56)\s*[:,]' -- src configs docs README.md data/README.md
+guard-ids: ## no real product ids as dict keys / collection members, no campaign-id list (XO greps; raw grep hits are explained in the Phase 1 report)
+	@! git grep -nE '[{[,][[:space:]]*(12|37|40|42|43|56)[[:space:]]*[][,}]' -- src configs docs README.md data/README.md tests
+	@! git grep -nE '\b(12|37|40|42|43|56)[[:space:]]*:' -- src configs docs README.md data/README.md
+	@! git grep -nE '[[,][[:space:]]*(29|3[0-7])[[:space:]]*[][,]' -- src configs docs README.md data/README.md
 	@echo "guard-ids: clean"
 
 synthetic: ## regenerate the tracked synthetic fixtures
