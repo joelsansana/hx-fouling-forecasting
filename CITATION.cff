@@ -1,0 +1,36 @@
+# CITATION.cff 1.2.0 — citation metadata for hxfouling (https://citation-file-format.github.io/)
+cff-version: 1.2.0
+message: >-
+  If you use hxfouling in your work, please cite it using the metadata in
+  this file.
+type: software
+title: "hxfouling: heat-exchanger fouling forecasting with data-driven, Monte-Carlo and hybrid models"
+authors:
+  - given-names: Joel
+    family-names: Sansana
+    # orcid: add the author's ORCID iD here before the release (optional)
+identifiers:
+  # No DOI is claimed yet. After the release is archived (Zenodo or similar),
+  # add the DOI here, e.g.:
+  # - type: doi
+  #   value: 10.5281/zenodo.XXXXXXX
+repository-code: "https://github.com/joelsansana/hx-fouling-forecasting"
+abstract: >-
+  hxfouling forecasts the fouling level (mean pressure drop per batch) of a
+  two-train heat exchanger five batches ahead with a Monte-Carlo cone, using
+  data-driven models (PLS, SVR, GPR) rolled forward recursively from a single
+  origin, and ports the mechanistic-core and hybrid strategies built around
+  that forecast. The plant data are proprietary; the package ships synthetic
+  stand-ins and runs end to end on them.
+keywords:
+  - fouling
+  - heat exchanger
+  - pressure drop
+  - forecasting
+  - Monte-Carlo
+  - hybrid modeling
+  - partial least squares
+  - Gaussian process
+license: MIT
+version: 0.1.0
+date-released: "2026-12-05"
