@@ -214,6 +214,25 @@ def plot_metric_boxplots(
     return out_path
 
 
+def plot_rmse_boxplot(frame: DataFrame, out_path: Path, *, title: str = "") -> Path:
+    """One RMSE box per column of a wide frame (the hybrid scripts' ``RMSE_hybrid_model_*.png``)."""
+    plt.style.use(STYLE)
+    fig, ax = plt.subplots(figsize=(max(6.0, 1.6 * frame.shape[1]), 8))
+    ax.boxplot(
+        [frame[c].dropna().to_numpy(dtype=float) for c in frame.columns],
+        tick_labels=[str(c) for c in frame.columns],
+    )
+    ax.set_ylabel("RMSE prediction test")
+    ax.tick_params(axis="x", labelsize=11)
+    if title:
+        ax.set_title(title)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
 def plot_pls_cone(
     cone: PLSPredictionCone, out_path: Path, *, title: str = "", max_paths: int = 500
 ) -> Path:
@@ -354,6 +373,7 @@ __all__ = [
     "plot_loadings",
     "plot_metric_boxplots",
     "plot_pls_cone",
+    "plot_rmse_boxplot",
     "plot_scores",
     "plot_scree",
 ]
