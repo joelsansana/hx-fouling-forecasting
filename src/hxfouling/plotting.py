@@ -15,12 +15,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 from pandas import DataFrame
+from scipy.cluster import hierarchy
 
 from hxfouling.schema import Hx
 
 if (
     TYPE_CHECKING
 ):  # type-hint only: plotting must not pull the model modules (and their extras) at import
+    from hxfouling.cones import PLSPredictionCone
     from hxfouling.forecasting import ForecastCone
 
 STYLE: str = "seaborn-v0_8-whitegrid"
@@ -212,11 +214,146 @@ def plot_metric_boxplots(
     return out_path
 
 
+def plot_pls_cone(
+    cone: PLSPredictionCone, out_path: Path, *, title: str = "", max_paths: int = 500
+) -> Path:
+    """Two panels like ``pls_cone.py``: actual / one-step / cone, and the MC paths over the horizon."""
+    plt.style.use(STYLE)
+    x = np.arange(1, len(cone.actual) + 1)
+    h = cone.horizon
+    xx = x[-(h + 1) :]
+    fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(14, 5))
+    ax = axes[0]
+    ax.plot(x, cone.actual, "k", lw=1.5, label="Actual")
+    ax.plot(x[:-h], cone.one_step, "b--o", lw=1, ms=4, label="Prediction")
+    ax.plot(xx[1:], cone.estimate[1:], "r--o", lw=1, ms=4, label="Forecasting")
+    ax.fill_between(
+        xx, cone.lower, cone.upper, color="r", alpha=0.25, lw=0, label=f"{cone.confidence:g} % band"
+    )
+    ax.set_xlabel("Batches within campaign")
+    ax.set_ylabel("Fouling KPI / psi")
+    ax.legend(fontsize=9)
+    ax = axes[1]
+    shown = cone.paths[:max_paths]
+    ax.plot(xx[1:], shown.T, "--", lw=0.5, alpha=0.4)
+    ax.plot(xx[1:], cone.actual[-h:], "k", lw=2.5, label="Actual")
+    ax.set_xlabel("Batches forecasted")
+    ax.set_ylabel("Fouling KPI / psi")
+    ax.set_title(f"{shown.shape[0]} of {cone.paths.shape[0]} MC paths", fontsize=10)
+    ax.legend(fontsize=9)
+    fig.suptitle(title or f"PLS prediction cone from batch {cone.origin_batch_id:g}")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
+def plot_scree(scree: DataFrame, out_path: Path, *, title: str = "") -> Path:
+    """Eigenvalues with the Kaiser line (left) and cumulative variance percentage (right)."""
+    plt.style.use(STYLE)
+    fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(11, 4.5))
+    pcs = scree.index.to_numpy()
+    axes[0].plot(pcs, scree["eigenvalue"].to_numpy(dtype=float), "-o", label="Eigenvalues")
+    axes[0].hlines(1.0, pcs[0], pcs[-1] + 1, linestyles="dashed", colors="k")
+    axes[0].set_xlabel("PC number")
+    axes[0].set_ylabel("Eigenvalues")
+    axes[0].legend()
+    axes[1].plot(
+        pcs,
+        scree["cumulative_pct"].to_numpy(dtype=float),
+        "-o",
+        color="orange",
+        label="Cumulative variance %",
+    )
+    axes[1].set_xlabel("PC number")
+    axes[1].set_ylabel("Variance / %")
+    axes[1].legend()
+    if title:
+        fig.suptitle(title)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
+def plot_loadings(
+    columns: list[str], components: NDArray[np.float64], out_path: Path, *, n_components: int = 3
+) -> Path:
+    """Bar chart of the first ``n_components`` loadings (one panel each)."""
+    plt.style.use(STYLE)
+    n = max(1, min(n_components, components.shape[0]))
+    fig, axes = plt.subplots(nrows=1, ncols=n, figsize=(5 * n, 4.5), squeeze=False)
+    positions = np.arange(len(columns))
+    for i, ax in enumerate(axes.ravel()):
+        ax.bar(positions, components[i])
+        ax.hlines(0, -1, len(columns), linestyles="dashed", colors="k")
+        ax.set_xticks(positions)
+        ax.set_xticklabels(columns, rotation=90, fontsize=8)
+        ax.set_ylabel(f"Loadings PC{i + 1}")
+        ax.set_xlabel("Variables")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
+def plot_scores(
+    scores: NDArray[np.float64],
+    labels: NDArray[np.float64] | None,
+    out_path: Path,
+    *,
+    labels_name: str = "cluster",
+) -> Path:
+    """Score plots of the first three components against each other, coloured by cluster label."""
+    plt.style.use(STYLE)
+    pairs = [(0, 1), (0, 2), (1, 2)]
+    n = max(1, min(3, scores.shape[1]))
+    pairs = pairs[:n] if n >= 2 else [(0, 0)]
+    fig, axes = plt.subplots(
+        nrows=1, ncols=len(pairs), figsize=(5 * len(pairs), 4.5), squeeze=False
+    )
+    for ax, (i, j) in zip(axes.ravel(), pairs, strict=False):
+        scatter = ax.scatter(scores[:, i], scores[:, j], c=labels, cmap="tab10", s=14, alpha=0.8)
+        ax.set_xlabel(f"PC{i + 1}")
+        ax.set_ylabel(f"PC{j + 1}")
+        if labels is not None:
+            legend = ax.legend(*scatter.legend_elements(), title=labels_name, fontsize=8)
+            ax.add_artist(legend)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
+def plot_dendrogram(linkage: NDArray[np.float64], out_path: Path, *, title: str = "") -> Path:
+    """Ward dendrogram of the rows (labels omitted; colours below 70 % of the maximum height)."""
+    plt.style.use(STYLE)
+    fig, ax = plt.subplots(figsize=(13, 5))
+    hierarchy.dendrogram(
+        linkage, ax=ax, color_threshold=0.7 * float(linkage[:, 2].max()), no_labels=True
+    )
+    ax.set_title(title or "Hierarchical clustering (Ward)")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
 __all__ = [
     "CampaignPlot",
     "ForecastPlot",
     "plot_campaigns",
+    "plot_dendrogram",
     "plot_forecast",
     "plot_forecast_grid",
+    "plot_loadings",
     "plot_metric_boxplots",
+    "plot_pls_cone",
+    "plot_scores",
+    "plot_scree",
 ]
