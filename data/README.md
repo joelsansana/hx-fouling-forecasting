@@ -21,7 +21,8 @@ one row per timestamp, 14 data columns plus the index.
 | File                                      | Rows     | Period (first → last `TS`)       | sha256 (first 16) |
 | ----------------------------------------- | -------- | -------------------------------- | ----------------- |
 | `Dataset2_HX-A_Coimbra.csv`               | 961 778  | 2019-01-01 00:00:00 → 2019-11-30 23:58:30 | `059db398aa93181c` |
-| `Dataset2_HX-B_Coimbra.csv`               | 508 690  | 2019-01-01 00:00:00 → 2019-06-26 16:09:30 | `3336455821d27e6d` |
+| `Dataset2_HX-B_Coimbra.csv`               | 961 778  | 2019-01-01 00:00:00 → 2019-11-30 23:58:30 | `45b567700004a324` |
+| `Dataset2_HX-B_Coimbra_truncated_drive_copy.csv` | 508 690 | 2019-01-01 00:00:00 → 2019-06-26 16:09:30 | `3336455821d27e6d` |
 | `Dataset2_HX-A_Coimbra_Apr21_Jul21.csv`   | 348 474  | 2021-04-01 00:00:00 → 2021-07-30 23:59:30 | `823daf5b202114b4` |
 | `Dataset2_HX-A_Coimbra_clean.csv`         | 157 268  | 2019-01-02 11:30:30 → 2019-11-27 22:59:00 | `fe6cd768b76ef784` |
 | `Dataset2_HX-B_Coimbra_clean.csv`         | 139 169  | 2019-01-02 16:36:30 → 2019-11-27 11:22:30 | `fdc03675f2dd74cf` |
@@ -34,12 +35,19 @@ Full digests are produced by `sha256sum data/raw/*.csv`. The `_clean`,
 `_clean_resample` and `_features` files are the original derived artefacts
 that the port regresses against (`hxfouling regression --hx A|B`).
 
-**Provenance note (HX-B).** The raw HX-B export above ends on 2019-06-26 while
-its derived artefacts run until 2019-11-27, i.e. the artefacts were produced
-from a longer export that is not part of this bundle. Running the original
-code on the shipped raw file reproduces the artefacts **exactly** over the
-period the raw file covers (verified row-by-row); the remaining months are
-simply not in the raw file.
+**Provenance note (HX-B).** The raw HX-B export that ships with the research
+code bundle is a **half-year export** (508 690 rows, ending 2019-06-26), too
+short to have produced the shipped B artefacts, which run until 2019-11-27.
+It is kept for the record as `Dataset2_HX-B_Coimbra_truncated_drive_copy.csv`
+(byte-identical to the bundle's file, same header). The complete export — the
+one the artefacts were made from — is in the project's data bundle
+(961 778 rows, through 2019-11-30; identical header); it was imported with
+`cp -n` after checking its row count and last timestamp, and both copies
+were verified by `sha256sum` against their sources. Run on the complete export,
+the original code reproduces the shipped B artefacts **byte-identically**
+(`clean`, `clean_resample`) and within floating-point noise (`features`), and
+the port matches the shipped artefacts at floating-point noise over the whole
+period (`reports/regression_b.md`, private).
 
 The `Apr21_Jul21` export is an orphan: nothing in the research code reads it
 and its product-id column is empty; it is kept alongside for completeness.
@@ -52,3 +60,8 @@ The `.xlsx` summary workbook in the source bundle is ignored.
 carry a planted linear fouling trend per campaign (slope documented in the
 generator docstring), reset at every cleaning, and use small integer product
 ids. See `hxfouling synthetic --help`.
+
+A second stand-in, `hxfouling.synthetic.make_synthetic_resampled`, is generated
+in memory (not tracked): a resampled-schema frame whose dP follows the
+mechanistic core, used where the research code reads the resampled frame and the
+batch features directly (the hybrid strategies; `docs/hybrid.md`).
