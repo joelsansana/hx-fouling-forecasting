@@ -303,13 +303,39 @@ class FoulingForecaster:
         confidence: float = 95.0,
         random_state: int | None = None,
     ) -> ForecastCone:
-        """Monte-Carlo cone: resampled product covariates + resampled training residual per step."""
+        """Monte-Carlo cone: pointwise median and ``(100 - c, c)`` percentiles of :meth:`simulate_paths`."""
+        self._model()
+        if not 0.0 < confidence < 100.0:
+            msg = f"confidence must be in (0, 100), got {confidence}"
+            raise ValueError(msg)
+        paths = self.simulate_paths(
+            products, lags, origin_batch_id, runs=runs, random_state=random_state
+        )
+        return ForecastCone(
+            estimate=np.median(paths, axis=0),
+            upper=np.percentile(paths, confidence, axis=0),
+            lower=np.percentile(paths, 100.0 - confidence, axis=0),
+            confidence=float(confidence),
+        )
+
+    def simulate_paths(
+        self,
+        products: Sequence[float] | NDArray[np.float64],
+        lags: pd.Series | Mapping[float, float] | ArrayLike,
+        origin_batch_id: float,
+        *,
+        runs: int = 1000,
+        random_state: int | None = None,
+    ) -> NDArray[np.float64]:
+        """Simulate ``runs`` Monte-Carlo paths of the recursion; ``paths[:, 0]`` is the actual at the origin.
+
+        Every run and step resamples a training covariate row of the product
+        and adds a resampled training residual to the prediction (which then
+        feeds the next step).  Shape ``(runs, steps + 1)``.
+        """
         self._model()
         if runs < 1:
             msg = "runs must be >= 1"
-            raise ValueError(msg)
-        if not 0.0 < confidence < 100.0:
-            msg = f"confidence must be in (0, 100), got {confidence}"
             raise ValueError(msg)
         schedule = np.asarray(products, dtype=float).reshape(-1)
         lag2, lag1 = self._validate_lags(lags, origin_batch_id)
@@ -328,12 +354,7 @@ class FoulingForecaster:
                 yhat = self._step(xk) + noise
                 y_old, y_new = y_new, yhat
                 paths[i, k + 1] = yhat
-        return ForecastCone(
-            estimate=np.median(paths, axis=0),
-            upper=np.percentile(paths, confidence, axis=0),
-            lower=np.percentile(paths, 100.0 - confidence, axis=0),
-            confidence=float(confidence),
-        )
+        return paths
 
 
 __all__ = [

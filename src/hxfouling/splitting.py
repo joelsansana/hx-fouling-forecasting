@@ -13,12 +13,27 @@ from typing import Final
 
 import numpy as np
 import pandas as pd
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from sklearn.utils import resample
 
 from hxfouling.schema import CAMPAIGN_ID
 
 _log: Final = logging.getLogger(__name__)
+
+
+def draw_test_campaigns(ids: ArrayLike, test_frac: float, seed: int) -> NDArray[np.float64]:
+    """The research draw: ``round(max(id) * test_frac)`` ids, without replacement, seeded.
+
+    Shared by :func:`split_campaigns` (feature frame) and the hybrid split
+    (resampled + feature frames), so every experiment draws its test campaigns
+    the same way.
+    """
+    ids = np.asarray(ids)
+    n_test = round(float(np.max(ids)) * test_frac)
+    return np.asarray(
+        resample(ids, replace=False, n_samples=n_test, random_state=seed),
+        dtype=float,
+    )
 
 
 def split_campaigns(
@@ -34,12 +49,7 @@ def split_campaigns(
     if not 0.0 < test_frac < 1.0:
         msg = f"test_frac must be in (0, 1), got {test_frac}"
         raise ValueError(msg)
-    ids = features[CAMPAIGN_ID].unique()
-    n_test = round(float(np.max(ids)) * test_frac)
-    test_ids = np.asarray(
-        resample(ids, replace=False, n_samples=n_test, random_state=seed),
-        dtype=float,
-    )
+    test_ids = draw_test_campaigns(features[CAMPAIGN_ID].unique(), test_frac, seed)
     is_test = features[CAMPAIGN_ID].isin(test_ids)
     train = features.loc[~is_test]
     test = features.loc[is_test]
@@ -48,7 +58,7 @@ def split_campaigns(
         len(train),
         len(test),
         len(test_ids),
-        len(ids),
+        features[CAMPAIGN_ID].nunique(),
         seed,
     )
     return train, test, test_ids

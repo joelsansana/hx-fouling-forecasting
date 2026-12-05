@@ -12,6 +12,7 @@ dependencies = [
     "pandas>=2.2",
     "scipy>=1.14",
     "scikit-learn>=1.6",
+    "joblib>=1.4",  # Parallel for the hybrid repeated CV (hxfouling.hybrid.evaluate)
     "pyarrow>=17",  # parquet IO (hxfouling.io)
     "matplotlib>=3.9",
     "seaborn>=0.13",
@@ -30,6 +31,10 @@ classifiers = [
 
 [project.scripts]
 hxfouling = "hxfouling.cli:app"
+
+[project.optional-dependencies]
+# hxfouling.diagnostics imports umap lazily; everything else works without it.
+diagnostics = ["umap-learn>=0.5"]
 
 [project.urls]
 Homepage = "https://github.com/joelsansana/hx-fouling-forecasting"
@@ -78,13 +83,16 @@ warn_unreachable = true
 show_error_codes = true
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "scipy.*", "matplotlib.*", "seaborn.*", "sklearn"]
+module = ["sklearn.*", "scipy.*", "matplotlib.*", "seaborn.*", "sklearn", "joblib.*", "umap.*"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=hxfouling --cov-report=term-missing --cov-fail-under=80 -q"
+# Coverage is always reported; the 80 % gate is a whole-suite gate and is passed
+# explicitly by `make test` and CI (--cov-fail-under=80), so a single-file run
+# such as `uv run pytest tests/test_hybrid.py -q` exits on its own merits.
+addopts = "--cov=hxfouling --cov-report=term-missing -q"
 filterwarnings = [
     "error::FutureWarning",
     "error::DeprecationWarning",

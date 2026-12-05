@@ -9,6 +9,12 @@ Public API
 - :func:`hxfouling.mechanistic.hx_pressure`
 - :func:`hxfouling.synthetic.make_synthetic_raw`
 - :mod:`hxfouling.guard` — forecast-origin guard (``FutureDataError``)
+
+Import the Phase 2 modules by name: :mod:`hxfouling.pipeline` (the chain as one
+call), :mod:`hxfouling.evaluation` / :mod:`hxfouling.experiment` (metrics and
+experiment artefacts), :mod:`hxfouling.hybrid` (the five hybrid strategies),
+:mod:`hxfouling.cones` (the PLS prediction cone), :mod:`hxfouling.diagnostics`
+(PCA / clustering; umap behind the ``diagnostics`` extra).
 """
 
 from hxfouling.config import Config, load_config

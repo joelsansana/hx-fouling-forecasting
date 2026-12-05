@@ -54,11 +54,16 @@ def load_features(path: str | Path) -> DataFrame:
     return df
 
 
-def write_csv(df: DataFrame, path: str | Path, *, float_format: str | None = None) -> Path:
-    """Write a frame to CSV (parents created); the default float repr round-trips exactly."""
+def write_csv(
+    df: DataFrame, path: str | Path, *, float_format: str | None = None, index: bool = True
+) -> Path:
+    """Write a frame to CSV (parents created); the default float repr round-trips exactly.
+
+    ``index=False`` is for tables whose row order is incidental (metric tables).
+    """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(p, float_format=float_format)
+    df.to_csv(p, float_format=float_format, index=index)
     _log.info("wrote %s (%d rows)", p, len(df))
     return p
 

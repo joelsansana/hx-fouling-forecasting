@@ -1,0 +1,27 @@
+# A -> B transfer experiment (the research script `script_fouling_forecasting_A_to_B.py`).
+#
+# Fit on every campaign of one train's batch features, test on another's.
+#
+# Copy this file to configs/private/transfer_a_to_b.yaml (git-ignored) and fill in
+# the real exclusion list: the campaign ids left out of the test train are covered
+# by an NDA and must never be committed. The ids below are placeholders.
+
+train:
+  hx: A
+  features: data/raw/Dataset2_HX-A_features.csv
+
+test:
+  hx: B
+  features: data/raw/Dataset2_HX-B_features.csv
+  exclude_campaigns: [9001, 9002, 9003] # placeholders — replace in the private copy
+
+models: [pls, svr, gpr]
+
+forecast:
+  horizon: 5
+  mc_runs: 1000
+  confidence: 95.0
+  seed: 0
+
+outputs:
+  dir: reports/experiments/transfer_a_to_b

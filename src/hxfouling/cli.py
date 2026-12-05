@@ -26,6 +26,7 @@ from hxfouling.config import Config, load_config
 from hxfouling.features import add_lags, batch_features
 from hxfouling.forecasting import ForecastCone, FoulingForecaster, origin_inputs
 from hxfouling.guard import check_origin
+from hxfouling.metrics import pbias, pbias_script
 from hxfouling.plotting import CampaignPlot, plot_campaigns, plot_forecast
 from hxfouling.processing import DataProcessor
 from hxfouling.regression import (
@@ -110,16 +111,6 @@ def _longest_test_campaign(test: pd.DataFrame, horizon: int) -> pd.DataFrame:
         msg = f"no test campaign has at least {horizon + 2} rows"
         raise ValueError(msg)
     return max(groups, key=len)
-
-
-def _pbias(prediction: NDArray[np.float64], actual: NDArray[np.float64]) -> float:
-    return float(100.0 * np.sum(prediction - actual) / np.sum(actual))
-
-
-def _pbias_legacy_broadcast(prediction: NDArray[np.float64], actual: NDArray[np.float64]) -> float:
-    """The research script's expression with a (n, 1) prediction: ``sum(pred - actual)`` broadcasts to (n, n)."""
-    column = prediction.reshape(-1, 1)
-    return float(100.0 * np.sum(column - actual) / np.sum(actual))
 
 
 def _forecast_table(
@@ -223,8 +214,8 @@ def train(
                 "campaign": campaign,
                 "batches": len(sub),
                 "rmse": root_mean_squared_error(actual, pred),
-                "pbias_%": _pbias(pred, actual),
-                "pbias_%_(script_broadcast)": _pbias_legacy_broadcast(pred, actual),
+                "pbias_%": pbias(pred, actual),
+                "pbias_%_(script_broadcast)": pbias_script(model, pred, actual),
             }
         )
     typer.echo(pd.DataFrame(rows).to_string(index=False))
@@ -482,10 +473,10 @@ def _run_regression(
                 "campaign": campaign,
                 "n": len(sub),
                 "rmse": root_mean_squared_error(actual, pred),
-                "pbias": _pbias(pred, actual),
-                "pbias_script": _pbias_legacy_broadcast(pred, actual),
+                "pbias": pbias(pred, actual),
+                "pbias_script": pbias_script(model, pred, actual),
                 "rmse_fc": root_mean_squared_error(actual[-horizon:], path[1:]),
-                "pbias_fc": _pbias(path[1:], actual[-horizon:]),
+                "pbias_fc": pbias(path[1:], actual[-horizon:]),
                 "cone_width_mean": float(np.mean(cone.upper - cone.lower)),
             }
             if reference is not None and campaign in reference.campaigns:

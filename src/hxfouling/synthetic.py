@@ -31,7 +31,18 @@ from typing import Final
 import numpy as np
 import pandas as pd
 
-from hxfouling.schema import BATCH_ID, Hx, col, raw_columns, validate_hx
+from hxfouling.mechanistic import hx_pressure
+from hxfouling.schema import (
+    ACTIVE_TSC,
+    BATCH_ID,
+    BATCH_TIME,
+    TIMESTAMP_INDEX,
+    Hx,
+    clean_columns,
+    col,
+    raw_columns,
+    validate_hx,
+)
 from hxfouling.units import POUNDS_PER_KG, US_GALLONS_PER_M3
 
 PLANTED_SLOPE_PSI_PER_BATCH: Final = 0.12
@@ -178,3 +189,106 @@ def make_synthetic_raw(
     frame.insert(0, BATCH_ID, np.asarray(batch_ids, dtype=np.int64))
     frame[col(label, "campaign id")] = frame[col(label, "campaign id")].astype(np.int64)
     return frame
+
+
+# --------------------------------------------------------------------------- resampled stand-in
+#: ``(yf, rho)`` planted in :func:`make_synthetic_resampled`.  ``rho`` is a free
+#: calibration parameter of the research model (the hybrid scripts fit it; it is
+#: not the water density), so the stand-in uses a value that puts dP in the
+#: plant's range (a few psi) at the generator's flows; ``yf`` is sized so a
+#: one-hour-batch, twelve-batch campaign loses about two percent of the tube
+#: diameter (dP rising by a few percent over the campaign).
+PLANTED_HX_PARAMETERS: Final[tuple[float, float]] = (0.0014, 12.5)
+RESAMPLED_ROWS_PER_BATCH: Final = 6  # ten-minute rows per batch (one hour)
+RESAMPLED_DP_NOISE_PSI: Final = 0.02
+#: Per-product dP offsets of the stand-in: small against the core's level so the
+#: core explains most of the signal (a larger offset is absorbed by the fitted
+#: ``yf`` and blurs the recovery test).
+RESAMPLED_PRODUCT_DP_OFFSET_RANGE: Final[tuple[float, float]] = (-0.1, 0.1)
+RESAMPLED_CW_OUT_TEMP_C: Final = 25.0
+RESAMPLED_CW_IN_TEMP_C: Final = 15.0
+RESAMPLED_CW_FLOW_TON_H: Final = 8.0
+RESAMPLED_PROCESS_OUT_TEMP_C: Final = 40.0
+RESAMPLED_PROCESS_IN_TEMP_C: Final = 70.0
+RESAMPLED_DT_HX_C: Final = RESAMPLED_PROCESS_OUT_TEMP_C - RESAMPLED_PROCESS_IN_TEMP_C
+RESAMPLED_OUTLET_PRESSURE: Final = 4.0
+RESAMPLE_MINUTES: Final = 10
+
+
+def make_synthetic_resampled(
+    hx: Hx,
+    *,
+    seed: int = 0,
+    n_campaigns: int = 8,
+    n_batches: int = 20,
+    n_products: int = 4,
+    rows_per_batch: int = RESAMPLED_ROWS_PER_BATCH,
+    parameters: tuple[float, float] = PLANTED_HX_PARAMETERS,
+    noise_psi: float = RESAMPLED_DP_NOISE_PSI,
+) -> pd.DataFrame:
+    """Resampled-schema frame (ten-minute cadence) whose dP follows the mechanistic core.
+
+    The hybrid research scripts read the resampled frame and the batch features
+    directly (never the raw export), so this stand-in starts at that level.
+    Every campaign restarts the exchanger: ``DP`` of a row is the core's
+    simulated dP for the campaign's process flow so far (:func:`hx_pressure`
+    with ``parameters``, i.e. the tube diameter shrinks with throughput) plus a
+    per-product offset and noise — exactly the signal the mechanistic core can
+    fit and the hybrid strategies try to correct.
+    """
+    label = validate_hx(hx)
+    if min(n_campaigns, n_batches, n_products, rows_per_batch) < 1:
+        msg = "n_campaigns, n_batches, n_products and rows_per_batch must all be >= 1"
+        raise ValueError(msg)
+    rng = np.random.default_rng(seed)
+    flow_mean = rng.uniform(*PROCESS_FLOW_TON_H_RANGE, size=n_products)
+    dp_offset = rng.uniform(*RESAMPLED_PRODUCT_DP_OFFSET_RANGE, size=n_products)
+    campaign_col = col(label, "campaign id")
+    product_col = col(label, "PRODUCT ID")
+    flow_col = col(label, "FLOW")
+    step = pd.Timedelta(RESAMPLE_MINUTES, unit="min")
+    clock = pd.Timestamp(START)
+    records: list[pd.DataFrame] = []
+    batch = 0
+    for campaign in range(1, n_campaigns + 1):
+        products = rng.integers(1, n_products + 1, size=n_batches)
+        flows = np.concatenate(
+            [
+                flow_mean[p - 1] + rng.normal(0.0, PROCESS_FLOW_NOISE_TON_H, size=rows_per_batch)
+                for p in products
+            ]
+        )
+        core = hx_pressure(flows, parameters)[0]
+        position = 0
+        for campaign_batch, product in enumerate(products, start=1):
+            batch += 1
+            rows = pd.DataFrame(
+                {
+                    BATCH_ID: np.full(rows_per_batch, float(batch)),
+                    col(label, "campaign batch #"): np.full(rows_per_batch, float(campaign_batch)),
+                    col(label, "CW OUT T"): RESAMPLED_CW_OUT_TEMP_C,
+                    col(label, "CW IN T"): RESAMPLED_CW_IN_TEMP_C,
+                    col(label, "CW FLOW"): RESAMPLED_CW_FLOW_TON_H,
+                    col(label, "OUT T"): RESAMPLED_PROCESS_OUT_TEMP_C,
+                    col(label, "DP"): core[position : position + rows_per_batch]
+                    + dp_offset[product - 1]
+                    + rng.normal(0.0, noise_psi, size=rows_per_batch),
+                    product_col: float(product),
+                    col(label, "IN T"): RESAMPLED_PROCESS_IN_TEMP_C,
+                    flow_col: flows[position : position + rows_per_batch],
+                    campaign_col: float(campaign),
+                    col(label, "DT CW"): RESAMPLED_CW_OUT_TEMP_C - RESAMPLED_CW_IN_TEMP_C,
+                    col(label, "DT HX"): RESAMPLED_DT_HX_C,
+                    ACTIVE_TSC: (np.arange(position, position + rows_per_batch) * RESAMPLE_MINUTES),
+                    BATCH_TIME: np.arange(rows_per_batch) * RESAMPLE_MINUTES,
+                }
+            )
+            rows[col(label, "IN P")] = RESAMPLED_OUTLET_PRESSURE + rows[col(label, "DP")]
+            rows[col(label, "OUT P")] = RESAMPLED_OUTLET_PRESSURE
+            index = pd.date_range(clock, periods=rows_per_batch, freq=step, name=TIMESTAMP_INDEX)
+            records.append(rows.set_axis(index))
+            clock += rows_per_batch * step
+            position += rows_per_batch
+    frame = pd.concat(records)
+    frame.index.name = TIMESTAMP_INDEX
+    return frame.reindex(columns=clean_columns(label)).astype(float)

@@ -8,12 +8,14 @@ repository root.  The file names carry only the train label, never plant ids.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Hx = Literal["A", "B"]
+ModelName = Literal["pls", "svr", "gpr"]
+DEFAULT_MODELS: Final[list[ModelName]] = ["pls", "svr", "gpr"]
 
 
 class _Strict(BaseModel):
@@ -103,3 +105,68 @@ def load_config(path: str | Path, base: Path | None = None) -> Config:
         raise FileNotFoundError(msg)
     data = yaml.safe_load(p.read_text(encoding="utf-8"))
     return Config.model_validate(data).resolve_paths(base or Path.cwd())
+
+
+class TransferSide(_Strict):
+    """One side of a transfer experiment: a train label, its batch-feature file, optional exclusions."""
+
+    hx: Hx
+    features: Path
+    exclude_campaigns: list[float] = Field(default_factory=list)
+
+    @field_validator("hx")
+    @classmethod
+    def _known_train(cls, value: str) -> str:
+        if value not in ("A", "B"):
+            msg = f"hx must be 'A' or 'B', got {value!r}"
+            raise ValueError(msg)
+        return value
+
+
+class TransferConfig(_Strict):
+    """Train on one train's features, test on another's (``script_fouling_forecasting_A_to_B.py``)."""
+
+    train: TransferSide
+    test: TransferSide
+    models: list[ModelName] = Field(default_factory=lambda: list(DEFAULT_MODELS))
+    forecast: ForecastConfig = ForecastConfig()
+    outputs: OutputsConfig = OutputsConfig()
+
+    def resolve_paths(self, base: Path) -> TransferConfig:
+        """Return a copy whose feature paths and output dir are anchored at ``base``."""
+
+        def anchor(side: TransferSide) -> TransferSide:
+            return side.model_copy(
+                update={
+                    "features": side.features
+                    if side.features.is_absolute()
+                    else base / side.features
+                }
+            )
+
+        return self.model_copy(
+            update={
+                "train": anchor(self.train),
+                "test": anchor(self.test),
+                "outputs": self.outputs.model_copy(
+                    update={
+                        "dir": self.outputs.dir
+                        if self.outputs.dir.is_absolute()
+                        else base / self.outputs.dir
+                    }
+                ),
+            }
+        )
+
+
+def load_transfer_config(path: str | Path, base: Path | None = None) -> TransferConfig:
+    """Read a transfer YAML config and resolve its paths against ``base`` (default: cwd)."""
+    p = Path(path)
+    if not p.is_file():
+        msg = (
+            f"config not found: {p} — copy configs/transfer_a_to_b.example.yaml to "
+            "configs/private/transfer_a_to_b.yaml and fill in the excluded campaigns"
+        )
+        raise FileNotFoundError(msg)
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    return TransferConfig.model_validate(data).resolve_paths(base or Path.cwd())

@@ -34,6 +34,6 @@ jobs:
       - name: mypy (strict, src/)
         run: uv run mypy
       - name: pytest (coverage gate)
-        run: uv run pytest
+        run: uv run pytest --cov-fail-under=80
       - name: CLI smoke
         run: uv run hxfouling --help

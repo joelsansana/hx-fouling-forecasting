@@ -15,6 +15,8 @@ dist/
 # --- Proprietary data: NEVER tracked (see data/README.md) --------------------
 data/raw/
 reports/
+# NDA'd run parameters (campaign exclusion lists) — see configs/*.example.yaml
+configs/private/
 *.parquet
 *.sav
 *.jmp
