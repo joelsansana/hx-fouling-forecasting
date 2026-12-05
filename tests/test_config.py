@@ -26,11 +26,17 @@ def test_load_repository_configs_and_resolve_paths() -> None:
     for hx in ("a", "b"):
         cfg = load_config(root / "configs" / f"hx_{hx}.yaml", base=root)
         assert cfg.hx == hx.upper()
-        assert cfg.raw_path.is_absolute() and cfg.raw_path.exists()
+        assert cfg.raw_path.is_absolute()
         assert cfg.artefacts.features.name == f"Dataset2_HX-{hx.upper()}_features.csv"
         assert cfg.split.seed == 42 and cfg.split.test_frac == 0.3
         assert cfg.forecast.horizon == 5 and cfg.model.name == "pls"
         assert cfg.reference_rerun.dir is not None and cfg.reference_rerun.dir.is_absolute()
+        if cfg.artefacts.clean.exists():
+            # the proprietary exports are present on this machine: every configured file must be
+            assert cfg.raw_path.exists()
+            assert cfg.artefacts.clean.exists()
+            assert cfg.artefacts.clean_resample.exists()
+            assert cfg.artefacts.features.exists()
 
 
 def test_config_rejects_unknown_train_and_extra_keys(tmp_path: Path) -> None:
