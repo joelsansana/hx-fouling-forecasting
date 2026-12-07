@@ -89,16 +89,26 @@ def make_synthetic_raw(
     n_products: int = 4,
     freq: str = DEFAULT_FREQ,
     batch_minutes: tuple[int, int] = DEFAULT_BATCH_MINUTES,
+    *,
+    product_plan: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Return a raw-schema frame for train ``hx`` with a planted linear fouling trend.
 
     ``batch_minutes`` is the inclusive range of batch durations; every batch is a
-    whole number of ``freq`` samples.  See the module docstring for the signal.
+    whole number of ``freq`` samples. When supplied, ``product_plan[c, b]`` sets
+    the product of that simulated campaign and batch; otherwise products are
+    drawn from the seeded generator. See the module docstring for the signal.
     """
     label = validate_hx(hx)
     if min(n_campaigns, n_batches, n_products) < 1:
         msg = "n_campaigns, n_batches and n_products must all be >= 1"
         raise ValueError(msg)
+    if product_plan is not None and (
+        product_plan.shape != (n_campaigns, n_batches)
+        or not np.issubdtype(product_plan.dtype, np.integer)
+        or not ((product_plan >= 1) & (product_plan <= n_products)).all()
+    ):
+        raise ValueError("product_plan must contain one valid integer product per campaign batch")
     # ``to_offset`` + integer construction avoid pandas 2.3's generic-unit Timedelta path
     # (a DeprecationWarning under NumPy >= 2.5 that the suite escalates to an error).
     offset = pd.tseries.frequencies.to_offset(freq)
@@ -177,6 +187,8 @@ def make_synthetic_raw(
         for b in range(1, n_batches + 1):
             batch += 1
             product = int(rng.integers(1, n_products + 1))
+            if product_plan is not None:
+                product = int(product_plan[campaign - 1, b - 1])
             minutes = int(rng.integers(batch_minutes[0], batch_minutes[1] + 1))
             dp_level = DP_BASE_PSI + PLANTED_SLOPE_PSI_PER_BATCH * (b - 1) + dp_offset[product - 1]
             emit(minutes * samples_per_minute, batch, campaign, b, product, dp_level)

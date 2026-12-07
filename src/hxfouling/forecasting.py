@@ -141,19 +141,31 @@ class FoulingForecaster:
 
     # ------------------------------------------------------------------ fitting
     def fit(
-        self, train_features: pd.DataFrame, model: str | _Predictor = "pls"
+        self,
+        train_features: pd.DataFrame,
+        model: str | _Predictor = "pls",
+        *,
+        cv_splits: Sequence[tuple[NDArray[np.intp], NDArray[np.intp]]] | None = None,
     ) -> FoulingForecaster:
         """Fit on ``train_features`` (a lagged frame from training campaigns).
 
         ``model`` is a name in :data:`hxfouling.models.MODEL_REGISTRY`
         (grid-searched) or an already-fitted estimator with ``predict`` (the
-        hybrid models of Phase 2 take this route).
+        hybrid models of Phase 2 take this route). Explicit cross-validation
+        folds may be supplied for a named model; the legacy split is the default.
         """
         self.encoder_ = OneHotEncoder(sparse_output=False)
         x, y = make_predictor(train_features, self.encoder_, fit=True)
         fitted: _Predictor
         if isinstance(model, str):
             self.cv_ = build_model(model, n_features=x.shape[1], n_jobs=self.n_jobs)
+            if cv_splits is not None:
+                self.cv_.set_params(cv=list(cv_splits))
+                if model == "pls":
+                    max_components = min(x.shape[1] - 1, min(len(train) for train, _ in cv_splits))
+                    self.cv_.set_params(
+                        param_grid={"pls__n_components": list(range(1, max_components + 1))}
+                    )
             self.cv_.fit(x, y)
             best: Any = self.cv_.best_estimator_
             fitted = best

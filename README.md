@@ -150,6 +150,14 @@ raw-schema exports with a planted fouling trend that resets at every cleaning
 (`data/synthetic/*.csv` are produced by it), and a resampled-schema stand-in
 whose pressure drop follows the mechanistic core for the hybrid models.
 
+## Chronological backtest
+
+For a separate deployment-style evaluation, use
+[the chronological five-batch backtest](docs/CHRONOLOGICAL_BACKTEST.md). It
+holds out the latest campaigns and scores forecasts with and without archived
+as-of production schedules, alongside a pressure-drop persistence baseline.
+The original research experiment and its random campaign split are unchanged.
+
 ## Reproducibility and tests
 
 ```bash
