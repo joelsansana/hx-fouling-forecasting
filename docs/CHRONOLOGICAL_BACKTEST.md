@@ -76,8 +76,13 @@ case only. Use ISO 8601 timestamps with explicit UTC offsets (for example
    that version became visible to the forecasting system, not a later export
    timestamp. If the planning system stores absolute jobs, convert to relative
    steps using only the archived plan and the progress known at that origin;
-   don't align using later execution. A replaced/cancelled plan must be reflected
-   by the latest revision (an incomplete revision leaves the schedule unscored).
+   don't align using later execution. An incomplete revision leaves the schedule
+   unscored. For a full cancellation, write one row with the origin and the
+   cancellation's `issued_at`, leaving both `horizon` and `product_id` blank.
+   For example: `120,2026-01-05T14:00:00+01:00,,`. Do not include planned steps
+   at the same origin and timestamp as a cancellation. A cancellation is logged
+   as `cancelled_snapshot`; the previous plan is not reused, and a later-issued
+   complete plan can reinstate schedule scoring once it is available.
    Compare the schedule's own timezone and actual publication latency with the
    batch timestamps before using the conditioned result.
 

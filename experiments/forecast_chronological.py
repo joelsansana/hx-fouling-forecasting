@@ -127,17 +127,26 @@ def prepare_schedules(schedule: pd.DataFrame | None) -> dict[float, pd.DataFrame
         return {}
     if set(schedule.columns) != set(SCHEDULE_COLUMNS):
         raise ValueError(f"schedule CSV must contain exactly {SCHEDULE_COLUMNS}")
-    schedule = schedule.copy()
+    rows = schedule.copy()
     for col in ("origin_batch_id", "horizon", "product_id"):
-        schedule[col] = pd.to_numeric(schedule[col], errors="raise")
-        if not np.isfinite(schedule[col]).all():
-            raise ValueError(f"schedule column {col!r} must be finite")
-    if schedule["horizon"].lt(1).any() or (schedule["horizon"] % 1 != 0).any():
+        rows[col] = pd.to_numeric(rows[col], errors="raise")
+    if not np.isfinite(rows["origin_batch_id"]).all():
+        raise ValueError("schedule origin_batch_id must be finite")
+    cancelled = rows["horizon"].isna() & rows["product_id"].isna()
+    steps = rows.loc[~cancelled, "horizon"]
+    products = rows.loc[~cancelled, "product_id"]
+    if not np.isfinite(steps).all() or not np.isfinite(products).all():
+        raise ValueError("schedule steps require both horizon and product_id")
+    if steps.lt(1).any() or (steps % 1 != 0).any():
         raise ValueError("schedule horizons must be positive integers")
-    schedule["issued_at"] = utc(schedule["issued_at"])
-    if schedule.duplicated(["origin_batch_id", "issued_at", "horizon"]).any():
-        raise ValueError("duplicate step in a schedule snapshot")
-    return {float(origin): rows for origin, rows in schedule.groupby("origin_batch_id")}
+    rows["issued_at"] = utc(rows["issued_at"])
+    snapshot_key = ["origin_batch_id", "issued_at"]
+    if rows.duplicated([*snapshot_key, "horizon"]).any():
+        raise ValueError("duplicate step or cancellation in a schedule snapshot")
+    snapshot_sizes = rows.groupby(snapshot_key)["horizon"].transform("size")
+    if snapshot_sizes.loc[cancelled].gt(1).any():
+        raise ValueError("a cancellation cannot share a snapshot with planned steps")
+    return {float(origin): snapshot for origin, snapshot in rows.groupby("origin_batch_id")}
 
 
 def as_of_schedule(
@@ -151,6 +160,8 @@ def as_of_schedule(
         return None, None, "missing_as_of_snapshot"
     issued = pd.Timestamp(available["issued_at"].max())
     latest = available.loc[available["issued_at"].eq(issued)].set_index("horizon")
+    if latest.index.isna().any():
+        return None, issued, "cancelled_snapshot"
     if not set(range(1, HORIZON + 1)).issubset(latest.index):
         return None, issued, "incomplete_snapshot"
     return latest.loc[list(range(1, HORIZON + 1)), "product_id"].tolist(), issued, "ok"

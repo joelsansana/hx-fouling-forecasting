@@ -104,6 +104,36 @@ def test_latest_incomplete_schedule_is_not_backfilled(inputs) -> None:
     )
 
 
+def test_cancelled_snapshot_falls_back_to_no_schedule(inputs) -> None:
+    features, times, schedule = inputs
+    cutoff = times.loc[times[BATCH_ID].eq(38), BATCH_TIME].item()
+    schedule = schedule.copy()
+    schedule.loc[schedule["issued_at"].eq(cutoff), "issued_at"] = cutoff - pd.Timedelta(minutes=1)
+    cancellation = pd.DataFrame([(38, cutoff, None, None)], columns=SCHEDULE_COLUMNS)
+    schedule = pd.concat([schedule, cancellation], ignore_index=True)
+
+    predictions, audit, _ = run(features, times, schedule)
+    origin = audit.loc[audit["origin_batch_id"].eq(38)].iloc[0]
+    assert origin["schedule_status"] == "cancelled_snapshot"
+    assert origin["schedule_issued_at"] == cutoff
+    assert set(predictions.loc[predictions["origin_batch_id"].eq(38), "scenario"]) == {NO_SCHEDULE}
+
+    # A revision issued after the origin cannot hide the cancellation, but
+    # it can reinstate the plan when evaluated at a later cutoff.
+    snapshots = prepare_schedules(schedule)[38]
+    assert as_of_schedule(snapshots, cutoff - pd.Timedelta(seconds=1))[2] == "ok"
+    assert as_of_schedule(snapshots, cutoff + pd.Timedelta(minutes=1))[2] == "ok"
+
+
+def test_cancellation_cannot_share_a_snapshot_with_planned_steps(inputs) -> None:
+    _, _, schedule = inputs
+    cancellation = pd.DataFrame(
+        [(38, schedule["issued_at"].iloc[0], None, None)], columns=SCHEDULE_COLUMNS
+    )
+    with pytest.raises(ValueError, match="cancellation cannot share a snapshot"):
+        prepare_schedules(pd.concat([schedule, cancellation], ignore_index=True))
+
+
 def test_future_actuals_and_products_do_not_change_forecast(inputs) -> None:
     features, times, schedule = inputs
     orig, _, meta = run(features, times, schedule)
